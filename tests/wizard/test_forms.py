@@ -153,6 +153,7 @@ class FormTests(TestCase):
         )
         response, instance = testform(request)
         self.assertEqual(instance.get_next_step(), 'step3')
+        self.assertIsNone(instance.get_cleaned_data_for_step('step2'))
 
         testform = TestWizardWithInitAttrs.as_view(
             [('start', Step1), ('step2', Step2), ('step3', Step3)]
