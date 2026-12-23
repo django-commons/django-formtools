@@ -522,7 +522,7 @@ class WizardView(TemplateView):
         cleaned data, the stored values are revalidated through the form.
         If the data doesn't validate, None will be returned.
         """
-        if step in self.form_list:
+        if step in self.get_form_list():
             cache_key = f'_cleaned_data_cache_{step}'
             if cached_data := getattr(self, cache_key, None):
                 return cached_data

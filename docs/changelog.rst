@@ -6,6 +6,9 @@ This page details the changes in the various ``django-formtools`` releases.
 Unreleased
 ----------
 
+- Fixed ``get_cleaned_data_for_step()`` raising ``KeyError`` for a wizard step
+  excluded by its condition.
+
 - Added support for Django 6.1
 
 - Removed support for Python < 3.11
