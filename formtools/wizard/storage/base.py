@@ -32,7 +32,11 @@ class BaseStorage:
         wizard_files = self.data[self.step_files_key]
         for step_files in wizard_files.values():
             for step_file in step_files.values():
-                self._tmp_files.append(step_file['tmp_name'])
+                if isinstance(step_file, list):
+                    for file_dict in step_file:
+                        self._tmp_files.append(file_dict['tmp_name'])
+                else:
+                    self._tmp_files.append(step_file['tmp_name'])
         self.init_data()
 
     def _get_current_step(self):
@@ -92,14 +96,26 @@ class BaseStorage:
                 "You need to define 'file_storage' in your "
                 "wizard view in order to handle file uploads.")
 
-        files = {}
-        for field, field_dict in wizard_files.items():
-            field_dict = field_dict.copy()
-            tmp_name = field_dict.pop('tmp_name')
-            if (step, field) not in self._files:
-                self._files[(step, field)] = UploadedFile(
-                    file=self.file_storage.open(tmp_name), **field_dict)
-            files[field] = self._files[(step, field)]
+        files = MultiValueDict()
+        for field, field_data in wizard_files.items():
+            if isinstance(field_data, list):
+                uploaded_files = []
+                for idx, item in enumerate(field_data):
+                    item = item.copy()
+                    tmp_name = item.pop('tmp_name')
+                    cache_key = (step, field, idx)
+                    if cache_key not in self._files:
+                        self._files[cache_key] = UploadedFile(
+                            file=self.file_storage.open(tmp_name), **item)
+                    uploaded_files.append(self._files[cache_key])
+                files.setlist(field, uploaded_files)
+            else:
+                field_dict = field_data.copy()
+                tmp_name = field_dict.pop('tmp_name')
+                if (step, field) not in self._files:
+                    self._files[(step, field)] = UploadedFile(
+                        file=self.file_storage.open(tmp_name), **field_dict)
+                files[field] = self._files[(step, field)]
         return files or None
 
     def set_step_files(self, step, files):
@@ -111,16 +127,32 @@ class BaseStorage:
         if step not in self.data[self.step_files_key]:
             self.data[self.step_files_key][step] = {}
 
-        for field, field_file in (files or {}).items():
-            tmp_filename = self.file_storage.save(field_file.name, field_file)
-            file_dict = {
-                'tmp_name': tmp_filename,
-                'name': field_file.name,
-                'content_type': field_file.content_type,
-                'size': field_file.size,
-                'charset': field_file.charset
-            }
-            self.data[self.step_files_key][step][field] = file_dict
+        if not files:
+            return
+
+        if isinstance(files, MultiValueDict):
+            items = files.lists()
+        else:
+            items = [
+                (field, value if isinstance(value, list) else [value])
+                for field, value in files.items()
+            ]
+
+        for field, field_files in items:
+            saved_files = []
+            for field_file in field_files:
+                tmp_filename = self.file_storage.save(field_file.name, field_file)
+                saved_files.append({
+                    'tmp_name': tmp_filename,
+                    'name': field_file.name,
+                    'content_type': field_file.content_type,
+                    'size': field_file.size,
+                    'charset': field_file.charset
+                })
+            if len(saved_files) == 1:
+                self.data[self.step_files_key][step][field] = saved_files[0]
+            elif saved_files:
+                self.data[self.step_files_key][step][field] = saved_files
 
     @property
     def current_step_files(self):
