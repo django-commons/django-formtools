@@ -387,6 +387,62 @@ class WizardTestGenericViewInterface(TestCase):
         self.assertEqual(response.context_data['test_key'], 'test_value')
         self.assertEqual(response.context_data['another_key'], 'another_value')
 
+    def test_get_context_data_without_form_argument(self):
+        from formtools.wizard.storage import get_storage
+        from formtools.wizard.views import StepsHelper
+
+        class ExtraContextMixin:
+            def get_context_data(self, **kwargs):
+                context = super().get_context_data(**kwargs)
+                context['mixin_key'] = 'mixin_value'
+                return context
+
+        class TestWizard(ExtraContextMixin, CookieWizardView):
+            pass
+
+        factory = RequestFactory()
+        request = factory.get('/')
+        wizard = TestWizard(**TestWizard.get_initkwargs([forms.Form]))
+        wizard.setup(request)
+        wizard.prefix = wizard.get_prefix(request)
+        wizard.storage = get_storage(wizard.storage_name, wizard.prefix, request)
+        wizard.steps = StepsHelper(wizard)
+
+        context = wizard.get_context_data()
+        self.assertIsInstance(context['form'], forms.Form)
+        self.assertIs(context['wizard']['form'], context['form'])
+        self.assertEqual(context['mixin_key'], 'mixin_value')
+
+    def test_named_wizard_get_context_data_without_form_argument(self):
+        from formtools.wizard.storage import get_storage
+        from formtools.wizard.views import NamedUrlCookieWizardView, StepsHelper
+
+        class ExtraContextMixin:
+            def get_context_data(self, **kwargs):
+                context = super().get_context_data(**kwargs)
+                context['mixin_key'] = 'mixin_value'
+                return context
+
+        class TestNamedWizard(ExtraContextMixin, NamedUrlCookieWizardView):
+            pass
+
+        factory = RequestFactory()
+        request = factory.get('/')
+        wizard = TestNamedWizard(
+            **TestNamedWizard.get_initkwargs(
+                [('step1', forms.Form)], url_name='wizard_step'
+            )
+        )
+        wizard.setup(request)
+        wizard.prefix = wizard.get_prefix(request)
+        wizard.storage = get_storage(wizard.storage_name, wizard.prefix, request)
+        wizard.steps = StepsHelper(wizard)
+
+        context = wizard.get_context_data()
+        self.assertIsInstance(context['form'], forms.Form)
+        self.assertEqual(context['wizard']['url_name'], 'wizard_step')
+        self.assertEqual(context['mixin_key'], 'mixin_value')
+
 
 class WizardTestPrefix(TestCase):
     def test_get_prefix(self):
